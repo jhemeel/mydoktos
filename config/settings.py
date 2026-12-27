@@ -51,6 +51,7 @@ INSTALLED_APPS = [
 
     "apps.common",
     "apps.accounts",
+    "apps.notifications"
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -161,3 +162,10 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+# ---- OTP and SMS
+OTP_TTL_SECONDS = 300                  # a code is valid for 5 minutes
+OTP_MAX_ATTEMPTS = 5                   # wrong guesses allowed per code
+OTP_RESEND_COOLDOWN_SECONDS = 60       # wait between code requests
+OTP_MAX_PER_PHONE_PER_DAY = 10
+SMS_BACKEND = os.environ.get("SMS_BACKEND", "apps.notifications.sms.ConsoleBackend")
