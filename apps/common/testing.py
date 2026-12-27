@@ -27,3 +27,18 @@ def make_patient(account=None, **extra):
     )
     defaults.update(extra)
     return Patient.objects.create(account=account, **defaults)
+
+def make_provider(kind="doctor", verified=True, licence_body="mdcn"):
+    """A provider user with a profile. Returns (user, profile)."""
+    from apps.providers.models import ProviderProfile
+
+    user = make_user(role=ProviderProfile.ROLE_FOR_KIND[kind])
+    profile = ProviderProfile.objects.create(
+        user=user,
+        kind=kind,
+        licence_body=licence_body,
+        licence_number=f"LIC{_next()}",
+    )
+    if verified:
+        profile.verify(by=make_user(role=User.Role.ADMIN))
+    return user, profile
