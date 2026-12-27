@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
+    "apps.patients",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
