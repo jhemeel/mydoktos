@@ -6,6 +6,7 @@ import uuid
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from apps.common.models import TimeStampedModel
 
 
 class UserManager(BaseUserManager):
@@ -47,3 +48,17 @@ class User(AbstractUser):
     USERNAME_FIELD = "phone"
     REQUIRED_FIELDS = []
     objects = UserManager()
+    
+
+class OTPChallenge(TimeStampedModel):
+    """A one-time login code sent by SMS. Only a keyed hash of the code is kept."""
+
+    phone = models.CharField(max_length=20, db_index=True)
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["phone", "created_at"])]
