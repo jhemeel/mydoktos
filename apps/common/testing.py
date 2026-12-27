@@ -42,3 +42,49 @@ def make_provider(kind="doctor", verified=True, licence_body="mdcn"):
     if verified:
         profile.verify(by=make_user(role=User.Role.ADMIN))
     return user, profile
+
+def make_address(account=None, **extra):
+    from apps.patients.models import SavedAddress
+
+    account = account or make_user()
+    defaults = dict(line1="12 Test Road", state="Lagos")
+    defaults.update(extra)
+    return SavedAddress.objects.create(account=account, **defaults)
+
+
+def make_service(code="GP_VIDEO", price=500000):
+    from apps.bookings.models import Service
+
+    service, _ = Service.objects.get_or_create(
+        code=code, defaults=dict(name=f"Service {code}", base_price_kobo=price)
+    )
+    return service
+
+
+def make_appointment(patient=None, provider=None, mode="video", status="confirmed", **extra):
+    """An appointment tomorrow. Home visits automatically get an address."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.bookings.models import Appointment
+
+    patient = patient or make_patient()
+    if provider is None:
+        _, provider = make_provider()
+    if mode == "home" and "address" not in extra:
+        extra["address"] = make_address(patient.account)
+    start = timezone.now() + timedelta(days=1)
+    defaults = dict(
+        patient=patient,
+        booked_by=patient.account,
+        provider=provider,
+        service=make_service(),
+        mode=mode,
+        status=status,
+        price_kobo=500000,
+        scheduled_start=start,
+        scheduled_end=start + timedelta(minutes=30),
+    )
+    defaults.update(extra)
+    return Appointment.objects.create(**defaults)
