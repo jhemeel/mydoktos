@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 import os
 from dotenv import load_dotenv
+from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -51,7 +52,9 @@ INSTALLED_APPS = [
 
     "apps.common",
     "apps.accounts",
-    "apps.notifications"
+    "apps.notifications",
+    "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -169,3 +172,22 @@ OTP_MAX_ATTEMPTS = 5                   # wrong guesses allowed per code
 OTP_RESEND_COOLDOWN_SECONDS = 60       # wait between code requests
 OTP_MAX_PER_PHONE_PER_DAY = 10
 SMS_BACKEND = os.environ.get("SMS_BACKEND", "apps.notifications.sms.ConsoleBackend")
+
+# ---- Django REST framework
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.UserRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        "user": "300/min",
+        "otp_request_ip": "20/hour",
+        "otp_verify_ip": "60/hour",
+    },
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
