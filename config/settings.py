@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.providers",
     "apps.bookings",
+    "apps.payments",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -201,3 +202,9 @@ SIMPLE_JWT = {
 # ---- Booking rules
 BOOKING_MIN_LEAD_MINUTES = 60   # an appointment must start at least this far ahead
 BOOKING_MAX_ADVANCE_DAYS = 60   # how far ahead slots can be searched
+
+# ---- Payments
+# The fake gateway moves no money. It is refused outside DEBUG (see below).
+PAYMENT_GATEWAY = os.environ.get("PAYMENT_GATEWAY", "apps.payments.gateways.FakeGateway")
+if not DEBUG and PAYMENT_GATEWAY.endswith("FakeGateway"):
+    raise RuntimeError("PAYMENT_GATEWAY must be a real gateway when DJANGO_DEBUG is off.")
