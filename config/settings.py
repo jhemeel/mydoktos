@@ -197,3 +197,6 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
 }
+
+# ---- Booking rules
+BOOKING_MIN_LEAD_MINUTES = 60   # an appointment must start at least this far ahead

@@ -109,3 +109,34 @@ def make_staff(facility):
     user = make_user(role=Facility.STAFF_ROLE_FOR_KIND[facility.kind])
     FacilityStaff.objects.create(facility=facility, user=user)
     return user
+
+def make_bookable_provider(kind="doctor", modes=("video", "audio", "home"), weekdays=range(7), start=None, end=None):
+    """A verified provider who offers the given modes and works the given
+    weekdays between start and end (default 08:00-18:00). Returns (user, profile)."""
+    from datetime import time
+
+    from apps.providers.models import ProviderAvailability
+
+    start = start or time(8, 0)
+    end = end or time(18, 0)
+    user, profile = make_provider(kind=kind)
+    profile.offers_video = "video" in modes
+    profile.offers_audio = "audio" in modes
+    profile.offers_home_visits = "home" in modes
+    profile.save()
+    for day in weekdays:
+        ProviderAvailability.objects.create(provider=profile, weekday=day, start_time=start, end_time=end)
+    return user, profile
+
+
+def local_time(days_ahead=3, hour=10, minute=0):
+    """A timezone-aware datetime in the project time zone, some days from now."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from django.conf import settings
+    from django.utils import timezone
+
+    tz = ZoneInfo(settings.TIME_ZONE)
+    day = timezone.localtime(timezone.now(), tz).date() + timedelta(days=days_ahead)
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=tz)
