@@ -200,3 +200,4 @@ SIMPLE_JWT = {
 
 # ---- Booking rules
 BOOKING_MIN_LEAD_MINUTES = 60   # an appointment must start at least this far ahead
+BOOKING_MAX_ADVANCE_DAYS = 60   # how far ahead slots can be searched

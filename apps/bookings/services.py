@@ -1,5 +1,5 @@
 """Booking rules. Everything that creates an appointment goes through here."""
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -29,6 +29,55 @@ MODE_FLAG = {
     Appointment.Mode.AUDIO: "offers_audio",
 }
 
+def is_bookable(provider) -> bool:
+    """Verified doctors and nurses can take appointments."""
+    return provider.is_verified and provider.kind in (
+        ProviderProfile.Kind.DOCTOR,
+        ProviderProfile.Kind.NURSE,
+    )
+
+
+def offers_mode(provider, mode) -> bool:
+    return mode in MODE_FLAG and bool(getattr(provider, MODE_FLAG[mode]))
+
+
+def available_slots(*, provider, service, mode, day):
+    """Start times (timezone-aware) when this provider can be booked on `day`.
+
+    The grid steps by the service's duration inside each weekly window. A slot
+    is left out if it is too soon, or overlaps an active appointment. These are
+    the same rules create_appointment enforces, so any slot returned here can
+    actually be booked.
+    """
+    if not service.is_active or not is_bookable(provider) or not offers_mode(provider, mode):
+        return []
+
+    tz = timezone.get_current_timezone()
+    duration = timedelta(minutes=service.default_duration_min)
+    earliest = timezone.now() + timedelta(minutes=settings.BOOKING_MIN_LEAD_MINUTES)
+
+    day_start = timezone.make_aware(datetime.combine(day, time.min), tz)
+    day_end = day_start + timedelta(days=1)
+    busy = list(
+        Appointment.objects.filter(
+            provider=provider,
+            status__in=ACTIVE_STATUSES,
+            scheduled_start__lt=day_end,
+            scheduled_end__gt=day_start,
+        ).values_list("scheduled_start", "scheduled_end")
+    )
+
+    slots = []
+    for window in provider.availability.filter(weekday=day.weekday()):
+        cursor = timezone.make_aware(datetime.combine(day, window.start_time), tz)
+        window_end = timezone.make_aware(datetime.combine(day, window.end_time), tz)
+        while cursor + duration <= window_end:
+            end = cursor + duration
+            if cursor >= earliest and not any(b_start < end and b_end > cursor for b_start, b_end in busy):
+                slots.append(cursor)
+            cursor += duration
+    return sorted(set(slots))
+
 
 @transaction.atomic
 def create_appointment(
@@ -46,12 +95,10 @@ def create_appointment(
         raise BookingError("You can only book for patients on your own account.")
     if not service.is_active:
         raise BookingError("This service is not available.")
-    if not provider.is_verified or provider.kind not in (
-        ProviderProfile.Kind.DOCTOR,
-        ProviderProfile.Kind.NURSE,
-    ):
+    
+    if not is_bookable(provider):
         raise BookingError("This provider cannot take bookings.")
-    if mode not in MODE_FLAG or not getattr(provider, MODE_FLAG[mode]):
+    if not offers_mode(provider, mode):
         raise BookingError("This provider does not offer that kind of appointment.")
 
     if mode == Appointment.Mode.HOME:
