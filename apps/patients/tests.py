@@ -29,7 +29,7 @@ class PatientAccessTests(TestCase):
         make_patient(user)
         self.assertEqual(visible_patients(user).count(), 0)
 
-    def test_staff_roles_see_nobody_until_a_care_relationship_rule_exists(self):
+    def test_other_staff_roles_see_nobody_for_now(self):
         patient = make_patient()
         for role in (
             User.Role.DOCTOR,
@@ -55,3 +55,5 @@ class PatientAccessTests(TestCase):
         self.assertFalse(can_edit_patient(other, patient))
         self.assertFalse(can_edit_patient(make_user(role=User.Role.DOCTOR), patient))
         self.assertFalse(can_edit_patient(AnonymousUser(), patient))
+
+
