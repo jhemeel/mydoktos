@@ -88,3 +88,24 @@ def make_appointment(patient=None, provider=None, mode="video", status="confirme
     )
     defaults.update(extra)
     return Appointment.objects.create(**defaults)
+
+def make_facility(kind="pharmacy", verified=True):
+    from apps.providers.models import Facility
+
+    return Facility.objects.create(
+        kind=kind,
+        name=f"Facility {_next()}",
+        licence_number=f"F{_next()}",
+        address_line="1 Test Street",
+        state="Lagos",
+        is_verified=verified,
+    )
+
+
+def make_staff(facility):
+    """A staff user linked to a facility, with the role that fits its kind."""
+    from apps.providers.models import Facility, FacilityStaff
+
+    user = make_user(role=Facility.STAFF_ROLE_FOR_KIND[facility.kind])
+    FacilityStaff.objects.create(facility=facility, user=user)
+    return user
