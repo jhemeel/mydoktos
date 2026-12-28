@@ -26,7 +26,7 @@ CARE_STATUSES = [
 ]
 
 
-def _verified_clinician_profile(user):
+def verified_clinician_profile(user):
     """The user's provider profile, if they are a verified doctor or nurse
     whose role matches their profile. Otherwise None."""
     profile = getattr(user, "provider_profile", None)
@@ -48,7 +48,7 @@ def visible_patients(user):
         return Patient.objects.filter(account=user)
 
     if user.role in (User.Role.DOCTOR, User.Role.NURSE):
-        profile = _verified_clinician_profile(user)
+        profile = verified_clinician_profile(user)
         if profile is None:
             return Patient.objects.none()
         return Patient.objects.filter(
