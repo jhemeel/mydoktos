@@ -208,3 +208,5 @@ BOOKING_MAX_ADVANCE_DAYS = 60   # how far ahead slots can be searched
 PAYMENT_GATEWAY = os.environ.get("PAYMENT_GATEWAY", "apps.payments.gateways.FakeGateway")
 if not DEBUG and PAYMENT_GATEWAY.endswith("FakeGateway"):
     raise RuntimeError("PAYMENT_GATEWAY must be a real gateway when DJANGO_DEBUG is off.")
+
+FAKE_GATEWAY_SECRET = "dev-only-fake-gateway-secret"   # signs fake webhooks; the fake gateway only runs in DEBUG

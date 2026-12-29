@@ -5,6 +5,8 @@ from rest_framework.response import Response
 
 from apps.accounts.models import User
 from apps.audit.services import log_access
+from apps.payments.serializers import PaymentSerializer
+from apps.payments.services import PaymentError, get_or_create_invoice, start_payment
 
 from .access import visible_appointments
 from .models import Appointment, InvalidTransition, Service
@@ -77,3 +79,19 @@ class AppointmentViewSet(
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         log_access(request, appointment.patient, "cancel", obj=appointment)
         return Response(self.get_serializer(appointment).data)
+
+
+    @action(detail=True, methods=["post"])
+    def pay(self, request, pk=None):
+        """Start a payment for this appointment. Returns what the app needs to
+        open the gateway's payment page. Safe to call again to retry."""
+        appointment = self.get_object()
+        if appointment.booked_by_id != request.user.id:
+            raise PermissionDenied("Only the person who booked can pay.")
+        try:
+            payment = start_payment(get_or_create_invoice(appointment))
+        except PaymentError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        data = PaymentSerializer(payment).data
+        data["checkout"] = payment.gateway_payload["checkout"]
+        return Response(data, status=status.HTTP_201_CREATED)
