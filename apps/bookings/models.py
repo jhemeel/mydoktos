@@ -54,7 +54,7 @@ class Appointment(TimeStampedModel):
     TRANSITIONS = {
         Status.REQUESTED: {Status.CONFIRMED, Status.CANCELLED},
         Status.CONFIRMED: {Status.EN_ROUTE, Status.IN_PROGRESS, Status.CANCELLED, Status.NO_SHOW},
-        Status.EN_ROUTE: {Status.IN_PROGRESS, Status.CANCELLED},
+        Status.EN_ROUTE: {Status.IN_PROGRESS, Status.CANCELLED, Status.NO_SHOW},
         Status.IN_PROGRESS: {Status.COMPLETED},
         Status.COMPLETED: set(),
         Status.CANCELLED: set(),

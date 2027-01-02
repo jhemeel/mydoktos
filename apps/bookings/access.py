@@ -26,3 +26,13 @@ def visible_appointments(user):
         return Appointment.objects.filter(provider=profile, status__in=CARE_STATUSES)
 
     return none
+
+
+def is_assigned_provider(user, appointment) -> bool:
+    """Is this user the verified doctor or nurse the appointment is assigned to?"""
+    if user is None or not user.is_authenticated or not user.is_active:
+        return False
+    if user.role not in (User.Role.DOCTOR, User.Role.NURSE):
+        return False
+    profile = verified_clinician_profile(user)
+    return profile is not None and appointment.provider_id == profile.pk

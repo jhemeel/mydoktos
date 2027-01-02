@@ -8,7 +8,7 @@ from apps.audit.services import log_access
 from apps.payments.serializers import PaymentSerializer
 from apps.payments.services import PaymentError, get_or_create_invoice, start_payment
 
-from .access import visible_appointments
+from .access import is_assigned_provider, visible_appointments
 from .models import Appointment, InvalidTransition, Service
 from .serializers import (
     AppointmentCreateSerializer,
@@ -16,7 +16,9 @@ from .serializers import (
     CancelSerializer,
     ServiceSerializer,
 )
+from . import provider_actions
 from .services import BookingError, create_appointment
+
 
 
 class ServiceViewSet(viewsets.ReadOnlyModelViewSet):
@@ -95,3 +97,31 @@ class AppointmentViewSet(
         data = PaymentSerializer(payment).data
         data["checkout"] = payment.gateway_payload["checkout"]
         return Response(data, status=status.HTTP_201_CREATED)
+
+    def _provider_action(self, request, name, func):
+        """Shared by the four provider actions below."""
+        appointment = self.get_object()
+        if not is_assigned_provider(request.user, appointment):
+            raise PermissionDenied("Only the assigned doctor or nurse can do this.")
+        try:
+            func(appointment, by=request.user)
+        except BookingError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        log_access(request, appointment.patient, name, obj=appointment)
+        return Response(self.get_serializer(appointment).data)
+
+    @action(detail=True, methods=["post"], url_path="en-route")
+    def en_route(self, request, pk=None):
+        return self._provider_action(request, "en_route", provider_actions.mark_en_route)
+
+    @action(detail=True, methods=["post"])
+    def start(self, request, pk=None):
+        return self._provider_action(request, "start", provider_actions.start_appointment)
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request, pk=None):
+        return self._provider_action(request, "complete", provider_actions.complete_appointment)
+
+    @action(detail=True, methods=["post"], url_path="no-show")
+    def no_show(self, request, pk=None):
+        return self._provider_action(request, "no_show", provider_actions.mark_no_show)

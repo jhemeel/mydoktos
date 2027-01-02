@@ -215,3 +215,9 @@ FAKE_GATEWAY_SECRET = "dev-only-fake-gateway-secret"   # signs fake webhooks; th
 BOOKING_PAYMENT_WINDOW_MINUTES = 15      # from the moment of booking
 BOOKING_PAYMENT_EXTENSION_MINUTES = 10   # a payment attempt keeps the slot at least this much longer...
 BOOKING_MAX_HOLD_MINUTES = 60            # ...but never beyond this, however many attempts are made
+
+# ---- Provider actions: when a doctor or nurse may act on an appointment
+BOOKING_START_EARLY_MINUTES = 15       # may start this long before the scheduled time
+BOOKING_START_LATE_MINUTES = 60        # may still start this long after the scheduled end
+BOOKING_EN_ROUTE_EARLY_MINUTES = 180   # may set off (home visits) this long before the scheduled time
+BOOKING_NO_SHOW_GRACE_MINUTES = 15     # may report a no-show this long after the scheduled start
