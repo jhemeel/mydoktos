@@ -5,6 +5,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.bookings.models import Appointment
+from apps.bookings.services import has_conflict
 
 from .gateways import get_gateway
 from .models import Invoice, Payment
@@ -39,12 +40,14 @@ def start_payment(invoice) -> Payment:
     """Begin a payment attempt. The patient may retry, so an invoice can have
     several pending payments; only one can ever succeed."""
     invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
-    appointment = Appointment.objects.get(pk=invoice.appointment_id)
+    appointment = Appointment.objects.select_for_update().get(pk=invoice.appointment_id)
 
     if invoice.status != Invoice.Status.UNPAID:
         raise PaymentError("This invoice is not waiting for payment.")
     if appointment.status != Appointment.Status.REQUESTED:
         raise PaymentError("This appointment is no longer waiting for payment.")
+    if appointment.hold_expires_at <= timezone.now():
+        raise PaymentError("This booking has expired. Please book again.")
     if invoice.patient_due_kobo <= 0:
         raise PaymentError("There is nothing to pay.")
 
@@ -57,6 +60,7 @@ def start_payment(invoice) -> Payment:
     )
     payment.gateway_payload = {"checkout": gateway.create_checkout(payment)}
     payment.save()
+    appointment.extend_hold_for_payment()
     return payment
 
 
@@ -74,7 +78,8 @@ def record_payment_result(*, reference, succeeded, amount_kobo=None, payload=Non
 
     On success the invoice is marked paid and the appointment is confirmed. If
     anything doesn't add up (wrong amount, appointment already cancelled, paid
-    twice) the payment is FLAGGED for a person to review, and nothing else changes.
+    twice, time taken by someone else) the payment is FLAGGED for a person to
+    review, and nothing else changes.
     """
     try:
         payment = Payment.objects.select_for_update().get(reference=reference)
@@ -101,6 +106,10 @@ def record_payment_result(*, reference, succeeded, amount_kobo=None, payload=Non
         return _flag(payment, "The invoice was already settled. This looks like a double payment.")
     if appointment.status != Appointment.Status.REQUESTED:
         return _flag(payment, f"The appointment is '{appointment.status}', not waiting for payment. Refund needed.")
+
+    # Paid after the hold ran out: fine if the time is still free, otherwise it needs a refund.
+    if appointment.hold_expires_at <= timezone.now() and has_conflict(appointment):
+        return _flag(payment, "The booking expired and its time has since been taken. Refund needed.")
 
     payment.status = Payment.Status.SUCCESS
     payment.paid_at = timezone.now()

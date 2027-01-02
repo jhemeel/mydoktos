@@ -3,6 +3,7 @@ from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -15,12 +16,58 @@ class BookingError(Exception):
     """A booking rule was broken. The message is safe to show to the user."""
 
 
-ACTIVE_STATUSES = [
-    Appointment.Status.REQUESTED,
-    Appointment.Status.CONFIRMED,
-    Appointment.Status.EN_ROUTE,
-    Appointment.Status.IN_PROGRESS,
-]
+def active_appointments():
+    """Appointments that currently occupy their time: confirmed ones, and
+    unpaid ones that are still inside their payment window."""
+    return Appointment.objects.filter(
+        Q(
+            status__in=[
+                Appointment.Status.CONFIRMED,
+                Appointment.Status.EN_ROUTE,
+                Appointment.Status.IN_PROGRESS,
+            ]
+        )
+        | Q(status=Appointment.Status.REQUESTED, hold_expires_at__gt=timezone.now())
+    )
+
+
+def has_conflict(appointment) -> bool:
+    """Does another active appointment clash with this one, for the same
+    provider or the same patient?"""
+    who = Q(patient_id=appointment.patient_id)
+    if appointment.provider_id:
+        who |= Q(provider_id=appointment.provider_id)
+    return (
+        active_appointments()
+        .filter(scheduled_start__lt=appointment.scheduled_end, scheduled_end__gt=appointment.scheduled_start)
+        .exclude(pk=appointment.pk)
+        .filter(who)
+        .exists()
+    )
+
+
+def expire_unpaid_appointments(now=None) -> int:
+    """Cancel bookings whose payment window has run out. Returns how many.
+    Safe to run as often as you like, and from several places at once."""
+    now = now or timezone.now()
+    due = list(
+        Appointment.objects.filter(status=Appointment.Status.REQUESTED, hold_expires_at__lte=now).values_list(
+            "pk", flat=True
+        )
+    )
+    cancelled = 0
+    for pk in due:
+        with transaction.atomic():
+            appointment = Appointment.objects.select_for_update().get(pk=pk)
+            # Look again under the lock: it may have been paid a moment ago.
+            if appointment.status != Appointment.Status.REQUESTED or appointment.hold_expires_at > now:
+                continue
+            appointment.transition_to(
+                Appointment.Status.CANCELLED, by=None, reason="Payment was not received in time."
+            )
+            cancelled += 1
+    return cancelled
+
 
 # Which provider setting allows which kind of appointment.
 MODE_FLAG = {
@@ -28,6 +75,7 @@ MODE_FLAG = {
     Appointment.Mode.VIDEO: "offers_video",
     Appointment.Mode.AUDIO: "offers_audio",
 }
+
 
 def is_bookable(provider) -> bool:
     """Verified doctors and nurses can take appointments."""
@@ -59,12 +107,13 @@ def available_slots(*, provider, service, mode, day):
     day_start = timezone.make_aware(datetime.combine(day, time.min), tz)
     day_end = day_start + timedelta(days=1)
     busy = list(
-        Appointment.objects.filter(
+        active_appointments()
+        .filter(
             provider=provider,
-            status__in=ACTIVE_STATUSES,
             scheduled_start__lt=day_end,
             scheduled_end__gt=day_start,
-        ).values_list("scheduled_start", "scheduled_end")
+        )
+        .values_list("scheduled_start", "scheduled_end")
     )
 
     slots = []
@@ -95,7 +144,6 @@ def create_appointment(
         raise BookingError("You can only book for patients on your own account.")
     if not service.is_active:
         raise BookingError("This service is not available.")
-    
     if not is_bookable(provider):
         raise BookingError("This provider cannot take bookings.")
     if not offers_mode(provider, mode):
@@ -123,9 +171,7 @@ def create_appointment(
     if not fits:
         raise BookingError("The provider is not available at that time.")
 
-    overlapping = Appointment.objects.filter(
-        status__in=ACTIVE_STATUSES, scheduled_start__lt=end, scheduled_end__gt=start
-    )
+    overlapping = active_appointments().filter(scheduled_start__lt=end, scheduled_end__gt=start)
     if overlapping.filter(provider=provider).exists():
         raise BookingError("That time has just been taken. Please choose another.")
     if overlapping.filter(patient=patient).exists():
@@ -144,4 +190,3 @@ def create_appointment(
         address=address,
         reason=reason,
     )
-

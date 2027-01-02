@@ -210,3 +210,8 @@ if not DEBUG and PAYMENT_GATEWAY.endswith("FakeGateway"):
     raise RuntimeError("PAYMENT_GATEWAY must be a real gateway when DJANGO_DEBUG is off.")
 
 FAKE_GATEWAY_SECRET = "dev-only-fake-gateway-secret"   # signs fake webhooks; the fake gateway only runs in DEBUG
+
+# ---- Payment window: how long an unpaid booking holds its time slot
+BOOKING_PAYMENT_WINDOW_MINUTES = 15      # from the moment of booking
+BOOKING_PAYMENT_EXTENSION_MINUTES = 10   # a payment attempt keeps the slot at least this much longer...
+BOOKING_MAX_HOLD_MINUTES = 60            # ...but never beyond this, however many attempts are made

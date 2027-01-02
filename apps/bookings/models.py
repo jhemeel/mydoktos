@@ -1,17 +1,22 @@
-from django.db import models
-
-# Create your models here.
 """Services offered, appointments and their status history."""
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import F, Q
+from django.utils import timezone
 
 from apps.common.models import TimeStampedModel, UUIDModel
 
 
 class InvalidTransition(Exception):
     """The appointment cannot move to that status right now."""
+
+
+def default_hold_expiry():
+    """When an unpaid booking stops holding its time slot."""
+    return timezone.now() + timedelta(minutes=settings.BOOKING_PAYMENT_WINDOW_MINUTES)
 
 
 class Service(TimeStampedModel):
@@ -75,6 +80,8 @@ class Appointment(TimeStampedModel):
     )
     reason = models.TextField(blank=True)
     cancelled_reason = models.TextField(blank=True)
+    # While requested (unpaid), the booking holds its slot until this time.
+    hold_expires_at = models.DateTimeField(default=default_hold_expiry)
 
     class Meta:
         indexes = [
@@ -97,6 +104,14 @@ class Appointment(TimeStampedModel):
             raise ValidationError("Appointments can only be booked by the account that manages the patient.")
         if self.address_id and self.booked_by_id and self.address.account_id != self.booked_by_id:
             raise ValidationError("The address must belong to the account making the booking.")
+
+    def extend_hold_for_payment(self):
+        """A payment attempt keeps the slot a little longer, up to a hard limit."""
+        now = timezone.now()
+        extended = max(self.hold_expires_at, now + timedelta(minutes=settings.BOOKING_PAYMENT_EXTENSION_MINUTES))
+        limit = self.created_at + timedelta(minutes=settings.BOOKING_MAX_HOLD_MINUTES)
+        self.hold_expires_at = min(extended, limit)
+        self.save(update_fields=["hold_expires_at", "updated_at"])
 
     def transition_to(self, new_status, by=None, reason=""):
         """Move to a new status if the rules allow it, and record the change."""

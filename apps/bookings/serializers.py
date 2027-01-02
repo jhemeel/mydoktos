@@ -82,13 +82,19 @@ class AppointmentSerializer(serializers.ModelSerializer):
     provider = serializers.SerializerMethodField()
     service = serializers.SerializerMethodField()
     address = serializers.SerializerMethodField()
+    payment_due_by = serializers.SerializerMethodField()
 
     class Meta:
         model = Appointment
         fields = [
             "id", "status", "mode", "payer_type", "price_kobo", "scheduled_start", "scheduled_end",
-            "patient", "provider", "service", "address", "reason", "cancelled_reason", "created_at",
+            "patient", "provider", "service", "address", "reason", "cancelled_reason", "payment_due_by",
+            "created_at",
         ]
+
+    def get_payment_due_by(self, appt):
+        """While unpaid, the time by which payment must be made. Otherwise null."""
+        return appt.hold_expires_at if appt.status == Appointment.Status.REQUESTED else None
 
     def get_patient(self, appt):
         return {"id": str(appt.patient_id), "full_name": appt.patient.full_name}
